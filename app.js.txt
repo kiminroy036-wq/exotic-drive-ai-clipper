@@ -1,0 +1,1391 @@
+(() => {
+  'use strict';
+
+  // Deteksi perangkat untuk optimasi RAM otomatis
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
+  const MAX_FULL_AUDIO_DECODE_BYTES = isMobile ? 70 * 1024 * 1024 : 150 * 1024 * 1024;
+
+  const el = {
+    deviceStatusBadge: document.getElementById('deviceStatusBadge'),
+    dropzone: document.getElementById('dropzone'),
+    videoInput: document.getElementById('videoInput'),
+    dropzoneTitle: document.getElementById('dropzoneTitle'),
+    dropzoneSub: document.getElementById('dropzoneSub'),
+    videoMetaBox: document.getElementById('videoMetaBox'),
+    metaName: document.getElementById('metaName'),
+    metaDuration: document.getElementById('metaDuration'),
+    metaResolution: document.getElementById('metaResolution'),
+    metaSize: document.getElementById('metaSize'),
+    resetVideoBtn: document.getElementById('resetVideoBtn'),
+    carCategory: document.getElementById('carCategory'),
+    carModelInput: document.getElementById('carModelInput'),
+    qualitySelect: document.getElementById('qualitySelect'),
+    clipCountSelect: document.getElementById('clipCountSelect'),
+    clipDurationSelect: document.getElementById('clipDurationSelect'),
+    framingSelect: document.getElementById('framingSelect'),
+    subtitleModeSelect: document.getElementById('subtitleModeSelect'),
+    watermarkToggle: document.getElementById('watermarkToggle'),
+    hookOverlayToggle: document.getElementById('hookOverlayToggle'),
+    subtitleToggle: document.getElementById('subtitleToggle'),
+    processBtn: document.getElementById('processBtn'),
+    cancelBtn: document.getElementById('cancelBtn'),
+    progressSection: document.getElementById('progressSection'),
+    progressTitle: document.getElementById('progressTitle'),
+    progressDetail: document.getElementById('progressDetail'),
+    progressBarFill: document.getElementById('progressBarFill'),
+    progressPercent: document.getElementById('progressPercent'),
+    progressEta: document.getElementById('progressEta'),
+    timelineCanvas: document.getElementById('timelineCanvas'),
+    renderCanvas: document.getElementById('renderCanvas'),
+    resultsSection: document.getElementById('resultsSection'),
+    clipResultCount: document.getElementById('clipResultCount'),
+    clipsContainer: document.getElementById('clipsContainer'),
+    downloadAllBtn: document.getElementById('downloadAllBtn'),
+    sourceVideo: document.getElementById('sourceVideo'),
+  };
+
+  const state = {
+    file: null,
+    objectUrl: null,
+    duration: 0,
+    width: 0,
+    height: 0,
+    isProcessing: false,
+    cancelRequested: false,
+    generatedClips: [],
+    audioCtx: null,
+    audioSourceNode: null,
+    audioDestNode: null,
+    scriptNode: null,
+    silentGain: null,
+    pcmCapture: null,
+    whisperWorker: null,
+  };
+
+  el.deviceStatusBadge.textContent = isMobile ? 'Mode Android Hemat RAM' : 'Mode Desktop Cepat';
+
+  const AUTOMOTIVE_PROFILES = {
+    supercar: {
+      label: 'Supercar',
+      hooks: [
+        'WAIT FOR THAT EXHAUST NOTE 🔥',
+        'PURE SUPERCAR SYMPHONY 🤯',
+        'WOULD YOU DAILY DRIVE THIS? 🏎️',
+        'HEAR THAT DOWNSHIFT ECHO ⚡',
+        'HEAD-TURNER ALERT IN THE CITY 👀',
+      ],
+      subtitles: [
+        'Listen closely to that raw exhaust symphony...',
+        'Wait for the throttle blip right here 🔥',
+        'Pure exotic engineering in motion.',
+        'That downshift hits completely different!',
+        'Street presence on an unreal level.',
+      ],
+      captions: [
+        'Nothing beats the raw sound of a true {CAR} tearing up the asphalt. Would you take this over any EV? Drop your thoughts below! 🔥',
+        'Spotted pure automotive art today. From Monaco streets to Miami boulevards, this {CAR} owns every corner. Rate the spec 1–10! 👇',
+        'Turn your volume all the way up for this {CAR}. Built for adrenaline, engineered for perfection. Tag a friend who needs this ride!',
+      ],
+      hashtags: '#supercars #exoticcars #supercarlifestyle #carsofinstagram #carspotting #monacosupercars #londoncarspotting #miamisupercars #porsche #ferrari #lamborghini #mclaren #petrolhead #automotive',
+    },
+    hypercar: {
+      label: 'Hypercar',
+      hooks: [
+        'MULTI-MILLION DOLLAR SOUND 💎',
+        'HYPERCAR UNLEASHED 🚀',
+        '1 OF ONLY A FEW ON EARTH 🌍',
+        'SOUND ON — PURE VIOLENCE 🔥',
+        'NEXT-LEVEL ENGINEERING 🤯',
+      ],
+      subtitles: [
+        'Wait until you hear this hypercar open up...',
+        'Multi-million dollar engineering at full song.',
+        'Blink and you will miss this acceleration.',
+        'Pure hypercar madness — volume UP! 🔊',
+        'Unmatched aerodynamic perfection on wheels.',
+      ],
+      captions: [
+        'Rare breed alert: this {CAR} is pure hypercar royalty. Built without compromise for collectors across Europe & the US. Dream garage material? 🏆',
+        'When {CAR} hits the throttle, everything else goes silent. Watch till the end and let us know: USA track day or European mountain pass? 🏔️',
+        'Seven-figure engineering flying past the lens. Could this {CAR} be the ultimate poster car of our generation? 💬',
+      ],
+      hashtags: '#hypercar #hypercars #billionairetoys #exoticdrive #bugatti #koenigsegg #pagani #carcollection #monacocarspotting #dubaisupercars #uscarculture #eurocars #carreels #v12',
+    },
+    luxury: {
+      label: 'Luxury Car',
+      hooks: [
+        'OLD MONEY PRESENCE 🥂',
+        'PURE LUXURY ON WHEELS ✨',
+        'VIP ARRIVAL ENERGY 🖤',
+        'QUIET POWER, BOLD STATUS 👑',
+        'THE DEFINITION OF CLASS 🔥',
+      ],
+      subtitles: [
+        'Effortless presence from every single angle.',
+        'Crafted for first-class road dominance.',
+        'Silent luxury meets unmistakable power ✨',
+        'Look at the road presence on this beast.',
+        'Every detail screams timeless sophistication.',
+      ],
+      captions: [
+        'Cruising in absolute comfort and style with this {CAR}. From Beverly Hills to Mayfair, true luxury never needs to shout. Your dream daily? 🥂',
+        'Elegance, craftsmanship, and effortless torque. Would you drive this {CAR} yourself or take the back seat? Let us know! 👇',
+        'Presence you can feel before it even pulls up. This {CAR} sets the benchmark for modern luxury touring. ✨',
+      ],
+      hashtags: '#luxurycars #luxurycarlifestyle #rollsroyce #bentley #maybach #astonmartin #oldmoney #supercarslondon #beverlyhills #monacolifestyle #executivecars #exoticdrive #cargram',
+    },
+    sports: {
+      label: 'Sports Car',
+      hooks: [
+        'PURE DRIVER’S MACHINE 🏁',
+        'HEAR THAT TURBO / EXHAUST ⚡',
+        'TRACK WEAPON ON THE STREET 🔥',
+        'BUILT FOR TWISTY ROADS 🛣️',
+        'LISTEN TO THAT REV LIMITER 🤯',
+      ],
+      subtitles: [
+        'Pure driver engagement — no filters needed.',
+        'Wait for the high-RPM pull right here ⚡',
+        'Crisp shifts and aggressive exhaust crackles!',
+        'Built to carve every canyon and Autobahn.',
+        'Manual or paddle shift — pure driving joy.',
+      ],
+      captions: [
+        'This {CAR} proves why driver-focused sports cars will never die. From US canyon runs to the German Autobahn — where are you taking it? 🏁',
+        'Crackles, grip, and pure mechanical soul. Rate this {CAR} build out of 10 in the comments! 🔥',
+        'You do not need seven figures to break necks. This {CAR} brings raw street performance every single mile. ⚡',
+      ],
+      hashtags: '#sportscars #bmwm #amg #gtr #corvette #jdm #eurocar #canyonrun #autobahn #nurburgring #trackday #carlovers #carguy #exoticdrive',
+    },
+    trophy_truck: {
+      label: 'Off-Road Trophy Truck',
+      hooks: [
+        'TROPHY TRUCK TAKES FLIGHT 🏜️',
+        '1000 HP IN THE DESERT 🔥',
+        'WATCH THAT SUSPENSION WORK 🤯',
+        'FULL SEND OVER THE DUNES 🚀',
+        'BAJA MONSTER UNLEASHED ⚡',
+      ],
+      subtitles: [
+        '1,000 horsepower eating up rough terrain!',
+        'Watch that long-travel suspension soak it up 🏜️',
+        'Full throttle — zero lift across the desert!',
+        'Pure Baja Trophy Truck brutality right here.',
+        'Dust flying, V8 roaring at full send! 🔥',
+      ],
+      captions: [
+        'Nothing on four wheels punishes terrain like a {CAR}. Watching that long-travel suspension float over whoops never gets old! 🏜️🔥',
+        'Pure Baja & desert racing adrenaline. Turn the speakers up for that V8 thunder from this {CAR}! Who wants a ride? 👇',
+        'Full send through the dust! Built to survive the toughest off-road stages in North America and beyond. Rate that jump! 🚀',
+      ],
+      hashtags: '#trophytruck #baja1000 #offroad #offroadracing #desertracing #prerunner #4x4 #v8 #fullsend #trucksofinstagram #usoffroad #motorsport #exoticdrive',
+    },
+  };
+
+  function formatTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes) return '0 MB';
+    const mb = bytes / (1024 * 1024);
+    return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(1)} MB`;
+  }
+
+  function clearGeneratedClips() {
+    state.generatedClips.forEach((c) => {
+      if (c.url) URL.revokeObjectURL(c.url);
+    });
+    state.generatedClips = [];
+    el.clipsContainer.innerHTML = '';
+    el.resultsSection.classList.add('hidden');
+  }
+
+  function resetAllVideoMemory() {
+    clearGeneratedClips();
+    if (state.objectUrl) {
+      URL.revokeObjectURL(state.objectUrl);
+      state.objectUrl = null;
+    }
+    state.file = null;
+    state.duration = 0;
+    el.sourceVideo.removeAttribute('src');
+    el.sourceVideo.load();
+    el.videoInput.value = '';
+    el.videoMetaBox.classList.add('hidden');
+    el.progressSection.classList.add('hidden');
+    el.dropzoneTitle.textContent = 'Ketuk di sini untuk pilih video';
+    el.dropzoneSub.textContent = 'atau seret & lepas file video ke kotak ini';
+    el.processBtn.disabled = true;
+  }
+
+  function handleFileSelected(file) {
+    if (!file || !file.type.startsWith('video/')) {
+      alert('Mohon pilih file video yang valid (MP4, MOV, WebM, dll).');
+      return;
+    }
+
+    clearGeneratedClips();
+    if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+
+    state.file = file;
+    state.objectUrl = URL.createObjectURL(file);
+
+    el.dropzoneTitle.textContent = `✅ ${file.name}`;
+    el.dropzoneSub.textContent = 'Memeriksa metadata video...';
+
+    const v = el.sourceVideo;
+    v.src = state.objectUrl;
+    v.preload = 'metadata';
+
+    v.onloadedmetadata = () => {
+      state.duration = v.duration || 0;
+      state.width = v.videoWidth || 1280;
+      state.height = v.videoHeight || 720;
+
+      el.metaName.textContent = file.name;
+      el.metaDuration.textContent = formatTime(state.duration);
+      el.metaResolution.textContent = `${state.width}×${state.height}`;
+      el.metaSize.textContent = formatBytes(file.size);
+      el.videoMetaBox.classList.remove('hidden');
+      el.dropzoneSub.textContent = 'Video siap diproses otomatis!';
+
+      el.framingSelect.value = state.height > state.width ? 'crop' : 'blur';
+
+      if (state.duration < 4) {
+        alert('Durasi video terlalu pendek (minimal 4 detik).');
+        el.processBtn.disabled = true;
+        return;
+      }
+
+      el.processBtn.disabled = false;
+    };
+
+    v.onerror = () => {
+      alert('Browser tidak dapat memutar format video ini. Coba gunakan MP4 (H.264).');
+      resetAllVideoMemory();
+    };
+  }
+
+  el.videoInput.addEventListener('change', (e) => {
+    if (e.target.files?.[0]) handleFileSelected(e.target.files[0]);
+  });
+
+  el.dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    el.dropzone.classList.add('dragover');
+  });
+  el.dropzone.addEventListener('dragleave', () => el.dropzone.classList.remove('dragover'));
+  el.dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    el.dropzone.classList.remove('dragover');
+    if (e.dataTransfer.files?.[0]) handleFileSelected(e.dataTransfer.files[0]);
+  });
+
+  el.resetVideoBtn.addEventListener('click', resetAllVideoMemory);
+
+  function seekVideo(video, targetTime) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        video.removeEventListener('seeked', onSeeked);
+        resolve();
+      };
+      const onSeeked = () => finish();
+      video.addEventListener('seeked', onSeeked);
+      video.currentTime = Math.min(Math.max(0, targetTime), Math.max(0, (video.duration || 1) - 0.05));
+      setTimeout(finish, 900);
+    });
+  }
+
+  // Analisis Video Hemat RAM (Audio RMS + Visual Motion Delta)
+  async function analyzeVideoHighlights(file, video, duration, updateProgress) {
+    const bins = Math.min(120, Math.max(24, Math.floor(duration * 2)));
+    const visualScores = new Float32Array(bins);
+    const audioScores = new Float32Array(bins);
+
+    const scanW = 128;
+    const scanH = 72;
+    const scanCanvas = document.createElement('canvas');
+    scanCanvas.width = scanW;
+    scanCanvas.height = scanH;
+    const sCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+
+    let prevFrame = null;
+    video.muted = true;
+
+    for (let i = 0; i < bins; i++) {
+      if (state.cancelRequested) throw new Error('CANCELLED');
+      const t = (i / bins) * Math.max(0.5, duration - 0.2);
+      await seekVideo(video, t);
+      sCtx.drawImage(video, 0, 0, scanW, scanH);
+      const data = sCtx.getImageData(0, 0, scanW, scanH).data;
+
+      let motion = 0;
+      let contrast = 0;
+      if (prevFrame) {
+        for (let p = 0; p < data.length; p += 16) {
+          const lumNow = data[p] * 0.3 + data[p + 1] * 0.59 + data[p + 2] * 0.11;
+          const lumPrev = prevFrame[p] * 0.3 + prevFrame[p + 1] * 0.59 + prevFrame[p + 2] * 0.11;
+          motion += Math.abs(lumNow - lumPrev);
+          contrast += Math.abs(lumNow - 128);
+        }
+      }
+      prevFrame = new Uint8ClampedArray(data);
+      visualScores[i] = motion * 0.8 + contrast * 0.2;
+
+      updateProgress(Math.round(((i + 1) / bins) * 20), `Memindai aksi visual (${i + 1}/${bins})...`);
+    }
+
+    prevFrame = null;
+    let decodedAudioBuffer = null;
+
+    if (file.size <= MAX_FULL_AUDIO_DECODE_BYTES) {
+      try {
+        updateProgress(22, 'Menganalisis puncak suara mesin & knalpot...');
+        let arrayBuf = await file.arrayBuffer();
+        const tempCtx = new (window.AudioContext || window.webkitAudioContext)();
+        decodedAudioBuffer = await tempCtx.decodeAudioData(arrayBuf);
+        arrayBuf = null;
+
+        const channelData = decodedAudioBuffer.getChannelData(0);
+        const samplesPerBin = Math.max(1, Math.floor(channelData.length / bins));
+        for (let i = 0; i < bins; i++) {
+          const start = i * samplesPerBin;
+          const end = Math.min(channelData.length, start + samplesPerBin);
+          let sumSq = 0;
+          let peak = 0;
+          const step = Math.max(1, Math.floor((end - start) / 400));
+          let count = 0;
+          for (let j = start; j < end; j += step) {
+            const v = Math.abs(channelData[j]);
+            sumSq += v * v;
+            if (v > peak) peak = v;
+            count++;
+          }
+          const rms = Math.sqrt(sumSq / Math.max(1, count));
+          audioScores[i] = rms * 0.7 + peak * 0.3;
+        }
+        await tempCtx.close();
+      } catch (_) {}
+    }
+
+    const normalize = (arr) => {
+      let max = 0;
+      for (let i = 0; i < arr.length; i++) if (arr[i] > max) max = arr[i];
+      if (max <= 0) return arr;
+      for (let i = 0; i < arr.length; i++) arr[i] /= max;
+      return arr;
+    };
+
+    normalize(visualScores);
+    const hasAudioScore = audioScores.some((v) => v > 0);
+    if (hasAudioScore) normalize(audioScores);
+
+    const combined = new Float32Array(bins);
+    for (let i = 0; i < bins; i++) {
+      combined[i] = hasAudioScore
+        ? audioScores[i] * 0.62 + visualScores[i] * 0.38
+        : visualScores[i];
+    }
+
+    return { combined, bins, decodedAudioBuffer };
+  }
+
+  function selectBestSegments(scores, duration, desiredCount, clipDur) {
+    const effectiveClipDur = Math.min(clipDur, Math.max(4, duration));
+    const maxPossibleClips = Math.max(1, Math.floor(duration / Math.max(4, effectiveClipDur * 0.75)));
+    const count = Math.min(desiredCount, maxPossibleClips);
+    const bins = scores.length;
+    const windowBins = Math.max(1, Math.round((effectiveClipDur / duration) * bins));
+
+    const candidates = [];
+    for (let i = 0; i <= Math.max(0, bins - windowBins); i++) {
+      let sum = 0;
+      let peak = 0;
+      for (let j = i; j < i + windowBins; j++) {
+        sum += scores[j];
+        if (scores[j] > peak) peak = scores[j];
+      }
+      const avg = sum / windowBins;
+      const startTime = (i / bins) * duration;
+      const endTime = Math.min(duration, startTime + effectiveClipDur);
+      candidates.push({
+        startTime,
+        endTime,
+        score: avg * 0.65 + peak * 0.35,
+      });
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+
+    const picked = [];
+    for (const cand of candidates) {
+      if (picked.length >= count) break;
+      const overlaps = picked.some(
+        (p) => Math.max(p.startTime, cand.startTime) < Math.min(p.endTime, cand.endTime) - 0.5
+      );
+      if (!overlaps) picked.push(cand);
+    }
+
+    if (picked.length === 0) {
+      picked.push({
+        startTime: 0,
+        endTime: Math.min(duration, effectiveClipDur),
+        score: 0.9,
+      });
+    }
+
+    picked.sort((a, b) => a.startTime - b.startTime);
+    return picked;
+  }
+
+  function drawTimeline(scores, duration, segments) {
+    const canvas = el.timelineCanvas;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#0b0e16';
+    ctx.fillRect(0, 0, w, h);
+
+    segments.forEach((seg, idx) => {
+      const x1 = (seg.startTime / duration) * w;
+      const x2 = (seg.endTime / duration) * w;
+      ctx.fillStyle = 'rgba(255, 90, 31, 0.25)';
+      ctx.fillRect(x1, 0, Math.max(4, x2 - x1), h);
+      ctx.strokeStyle = '#ff5a1f';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x1, 1, Math.max(4, x2 - x1), h - 2);
+      ctx.fillStyle = '#ffb020';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(`Klip ${idx + 1}`, x1 + 4, 14);
+    });
+
+    ctx.beginPath();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < scores.length; i++) {
+      const x = (i / Math.max(1, scores.length - 1)) * w;
+      const y = h - 10 - scores[i] * (h - 28);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  async function extractSegment16kMono(decodedAudioBuffer, startSec, endSec) {
+    const sr = decodedAudioBuffer.sampleRate;
+    const startSample = Math.max(0, Math.floor(startSec * sr));
+    const endSample = Math.min(decodedAudioBuffer.length, Math.floor(endSec * sr));
+    const segLen = Math.max(1, endSample - startSample);
+
+    const segBuffer = new AudioBuffer({
+      length: segLen,
+      numberOfChannels: 1,
+      sampleRate: sr,
+    });
+    segBuffer.copyToChannel(decodedAudioBuffer.getChannelData(0).subarray(startSample, endSample), 0);
+
+    const targetLen = Math.max(1, Math.round((segLen / sr) * 16000));
+    const offline = new OfflineAudioContext(1, targetLen, 16000);
+    const src = offline.createBufferSource();
+    src.buffer = segBuffer;
+    src.connect(offline.destination);
+    src.start(0);
+    const rendered = await offline.startRendering();
+    return rendered.getChannelData(0);
+  }
+
+  function runWhisperSegment(float32Audio, clipIndex, updateDetail) {
+    return new Promise((resolve) => {
+      try {
+        if (!state.whisperWorker) {
+          state.whisperWorker = new Worker('./whisper-worker.js', { type: 'module' });
+        }
+        const worker = state.whisperWorker;
+        const jobId = `clip_${clipIndex}_${Date.now()}`;
+
+        const onMsg = (e) => {
+          const data = e.data;
+          if (data.type === 'status') {
+            updateDetail(data.message);
+          } else if (data.type === 'result' && data.id === jobId) {
+            worker.removeEventListener('message', onMsg);
+            resolve(data);
+          } else if (data.type === 'error' && data.id === jobId) {
+            worker.removeEventListener('message', onMsg);
+            resolve(null);
+          }
+        };
+
+        worker.addEventListener('message', onMsg);
+        worker.postMessage({ type: 'transcribe', id: jobId, audioFloat32: float32Audio }, [float32Audio.buffer]);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  function buildClipSubtitles(categoryKey, clipIndex, clipDur, whisperData) {
+    const profile = AUTOMOTIVE_PROFILES[categoryKey] || AUTOMOTIVE_PROFILES.supercar;
+
+    if (whisperData && whisperData.chunks && whisperData.chunks.length > 0) {
+      const cleanChunks = whisperData.chunks
+        .filter((c) => c.text && !/^\[.*\]$|^\(.*\)$/.test(c.text.trim()))
+        .map((c) => ({
+          start: Math.max(0, c.timestamp?.[0] ?? 0),
+          end: Math.min(clipDur, c.timestamp?.[1] ?? (c.timestamp?.[0] ?? 0) + 2.5),
+          text: c.text.trim(),
+        }));
+
+      if (cleanChunks.length > 0) return cleanChunks;
+    }
+
+    const lines = profile.subtitles;
+    const count = Math.min(3, Math.max(2, Math.floor(clipDur / 4)));
+    const slot = clipDur / count;
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      out.push({
+        start: i * slot + 0.3,
+        end: (i + 1) * slot - 0.15,
+        text: lines[(clipIndex * 2 + i) % lines.length],
+      });
+    }
+    return out;
+  }
+
+  function buildSocialCopy(categoryKey, carModelName, clipIndex) {
+    const profile = AUTOMOTIVE_PROFILES[categoryKey] || AUTOMOTIVE_PROFILES.supercar;
+    const carDisplay = carModelName.trim() || profile.label;
+    const hook = profile.hooks[clipIndex % profile.hooks.length];
+    const captionTemplate = profile.captions[clipIndex % profile.captions.length];
+    const caption = captionTemplate.replaceAll('{CAR}', carDisplay);
+
+    return {
+      hook,
+      caption,
+      hashtags: profile.hashtags,
+      fullCopy: `${hook}\n\n${caption}\n\n${profile.hashtags}`,
+    };
+  }
+
+  function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, strokeStyle, fillStyle) {
+    const words = text.split(' ');
+    const lines = [];
+    let current = '';
+
+    for (const word of words) {
+      const test = current ? `${current} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && current) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = test;
+      }
+    }
+    if (current) lines.push(current);
+
+    const totalH = lines.length * lineHeight;
+    let startY = y - totalH / 2 + lineHeight / 2;
+
+    for (const line of lines) {
+      if (strokeStyle) {
+        ctx.strokeStyle = strokeStyle;
+        ctx.strokeText(line, x, startY);
+      }
+      ctx.fillStyle = fillStyle;
+      ctx.fillText(line, x, startY);
+      startY += lineHeight;
+    }
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  // Gambar 1 frame 9:16 lengkap (Video + Blur/Crop + Watermark + Hook + Subtitle)
+  function renderClipFrame(ctx, blurCtx, blurCanvas, video, outW, outH, elapsed, clip, options) {
+    const vw = video.videoWidth || 1280;
+    const vh = video.videoHeight || 720;
+    const scaleFactor = outW / 720;
+
+    if (options.framing === 'blur') {
+      blurCtx.drawImage(video, 0, 0, 24, 42);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(blurCanvas, 0, 0, outW, outH);
+      ctx.fillStyle = 'rgba(6, 8, 13, 0.45)';
+      ctx.fillRect(0, 0, outW, outH);
+
+      const fitScale = Math.min(outW / vw, outH / vh);
+      const drawW = vw * fitScale;
+      const drawH = vh * fitScale;
+      const dx = (outW - drawW) / 2;
+      const dy = (outH - drawH) / 2;
+      ctx.drawImage(video, dx, dy, drawW, drawH);
+    } else {
+      const coverScale = Math.max(outW / vw, outH / vh);
+      const drawW = vw * coverScale;
+      const drawH = vh * coverScale;
+      const dx = (outW - drawW) / 2;
+      const dy = (outH - drawH) / 2;
+      ctx.drawImage(video, dx, dy, drawW, drawH);
+    }
+
+    const topGrad = ctx.createLinearGradient(0, 0, 0, outH * 0.22);
+    topGrad.addColorStop(0, 'rgba(0,0,0,0.55)');
+    topGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, 0, outW, outH * 0.22);
+
+    const botGrad = ctx.createLinearGradient(0, outH * 0.72, 0, outH);
+    botGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    botGrad.addColorStop(1, 'rgba(0,0,0,0.72)');
+    ctx.fillStyle = botGrad;
+    ctx.fillRect(0, outH * 0.72, outW, outH * 0.28);
+
+    if (options.watermark) {
+      const badgeW = 200 * scaleFactor;
+      const badgeH = 38 * scaleFactor;
+      const bx = outW - badgeW - 24 * scaleFactor;
+      const by = 42 * scaleFactor;
+
+      ctx.fillStyle = 'rgba(10, 12, 18, 0.72)';
+      drawRoundedRect(ctx, bx, by, badgeW, badgeH, 10 * scaleFactor);
+      ctx.fill();
+
+      ctx.fillStyle = '#ff5a1f';
+      ctx.fillRect(bx, by + 6 * scaleFactor, 4 * scaleFactor, badgeH - 12 * scaleFactor);
+
+      ctx.font = `900 ${Math.round(16 * scaleFactor)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('EXOTIC DRIVE', bx + badgeW / 2 + 2 * scaleFactor, by + badgeH / 2);
+    }
+
+    if (options.hookOverlay && elapsed <= 3.2) {
+      ctx.font = `900 ${Math.round(30 * scaleFactor)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 7 * scaleFactor;
+      drawWrappedText(
+        ctx,
+        clip.social.hook,
+        outW / 2,
+        outH * 0.17,
+        outW - 84 * scaleFactor,
+        36 * scaleFactor,
+        '#000000',
+        '#ffb020'
+      );
+    }
+
+    if (options.subtitle && clip.subtitles.length > 0) {
+      const activeSub = clip.subtitles.find((s) => elapsed >= s.start && elapsed <= s.end);
+      if (activeSub) {
+        ctx.font = `800 ${Math.round(28 * scaleFactor)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 7 * scaleFactor;
+        drawWrappedText(
+          ctx,
+          activeSub.text.toUpperCase(),
+          outW / 2,
+          outH * 0.79,
+          outW - 92 * scaleFactor,
+          35 * scaleFactor,
+          '#000000',
+          '#ffffff'
+        );
+      }
+    }
+  }
+
+  // Routing audio aman (hanya sekali per elemen <video>)
+  function ensureAudioNodes(video) {
+    if (!state.audioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      state.audioCtx = new AudioCtx();
+    }
+    if (state.audioCtx.state === 'suspended') {
+      state.audioCtx.resume();
+    }
+    if (!state.audioSourceNode) {
+      state.audioSourceNode = state.audioCtx.createMediaElementSource(video);
+      state.audioDestNode = state.audioCtx.createMediaStreamDestination();
+      state.scriptNode = state.audioCtx.createScriptProcessor(4096, 2, 2);
+      state.silentGain = state.audioCtx.createGain();
+      state.silentGain.gain.value = 0;
+
+      state.audioSourceNode.connect(state.audioDestNode);
+      state.audioSourceNode.connect(state.scriptNode);
+      state.scriptNode.connect(state.silentGain);
+      state.silentGain.connect(state.audioCtx.destination);
+
+      state.scriptNode.onaudioprocess = (ev) => {
+        if (!state.pcmCapture || !state.pcmCapture.active) return;
+        const left = ev.inputBuffer.getChannelData(0);
+        const right = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : left;
+        state.pcmCapture.left.push(new Float32Array(left));
+        state.pcmCapture.right.push(new Float32Array(right));
+        state.pcmCapture.totalSamples += left.length;
+      };
+    }
+    return state.audioDestNode.stream;
+  }
+
+  // Resample AudioBuffer segmen menjadi stereo 48000 Hz untuk AAC/Opus
+  async function prepare48kStereoAudio(decodedAudioBuffer, startSec, endSec, fallbackPcm) {
+    const targetRate = 48000;
+
+    if (decodedAudioBuffer) {
+      const sr = decodedAudioBuffer.sampleRate;
+      const startSample = Math.max(0, Math.floor(startSec * sr));
+      const endSample = Math.min(decodedAudioBuffer.length, Math.floor(endSec * sr));
+      const len = endSample - startSample;
+      if (len <= 0) return null;
+
+      const ch0 = decodedAudioBuffer.getChannelData(0).subarray(startSample, endSample);
+      const ch1 = decodedAudioBuffer.numberOfChannels > 1
+        ? decodedAudioBuffer.getChannelData(1).subarray(startSample, endSample)
+        : ch0;
+
+      const segBuf = new AudioBuffer({ length: len, numberOfChannels: 2, sampleRate: sr });
+      segBuf.copyToChannel(ch0, 0);
+      segBuf.copyToChannel(ch1, 1);
+
+      const targetFrames = Math.max(1, Math.round((len / sr) * targetRate));
+      const offline = new OfflineAudioContext(2, targetFrames, targetRate);
+      const src = offline.createBufferSource();
+      src.buffer = segBuf;
+      src.connect(offline.destination);
+      src.start(0);
+      return await offline.startRendering();
+    }
+
+    if (fallbackPcm && fallbackPcm.totalSamples > 0) {
+      const srcRate = state.audioCtx ? state.audioCtx.sampleRate : 48000;
+      const total = fallbackPcm.totalSamples;
+      const mergedL = new Float32Array(total);
+      const mergedR = new Float32Array(total);
+      let offset = 0;
+      for (let i = 0; i < fallbackPcm.left.length; i++) {
+        mergedL.set(fallbackPcm.left[i], offset);
+        mergedR.set(fallbackPcm.right[i], offset);
+        offset += fallbackPcm.left[i].length;
+      }
+
+      // Cek apakah audio benar-benar bersuara
+      let peak = 0;
+      for (let i = 0; i < total; i += 64) {
+        const v = Math.abs(mergedL[i]);
+        if (v > peak) peak = v;
+      }
+      if (peak < 0.0001) return null;
+
+      const segBuf = new AudioBuffer({ length: total, numberOfChannels: 2, sampleRate: srcRate });
+      segBuf.copyToChannel(mergedL, 0);
+      segBuf.copyToChannel(mergedR, 1);
+
+      if (srcRate === targetRate) return segBuf;
+
+      const targetFrames = Math.max(1, Math.round((total / srcRate) * targetRate));
+      const offline = new OfflineAudioContext(2, targetFrames, targetRate);
+      const src = offline.createBufferSource();
+      src.buffer = segBuf;
+      src.connect(offline.destination);
+      src.start(0);
+      return await offline.startRendering();
+    }
+
+    return null;
+  }
+
+  // Cari konfigurasi H.264 VideoEncoder yang didukung hardware/software perangkat
+  async function findSupportedH264Config(width, height, bitrate) {
+    if (typeof VideoEncoder === 'undefined') return null;
+
+    const codecs = width >= 1080
+      ? ['avc1.4d0029', 'avc1.420029', 'avc1.640029', 'avc1.4d0028', 'avc1.420028', 'avc1.4d002a']
+      : ['avc1.4d001f', 'avc1.42001f', 'avc1.64001f', 'avc1.4d0028', 'avc1.420028'];
+
+    const hwModes = ['prefer-hardware', 'no-preference'];
+
+    for (const hw of hwModes) {
+      for (const codec of codecs) {
+        const cfg = {
+          codec,
+          width,
+          height,
+          bitrate,
+          framerate: 30,
+          hardwareAcceleration: hw,
+        };
+        try {
+          const res = await VideoEncoder.isConfigSupported(cfg);
+          if (res.supported) return res.config;
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  async function findSupportedAudioConfig() {
+    if (typeof AudioEncoder === 'undefined') return null;
+
+    const candidates = [
+      { webCodec: 'mp4a.40.2', muxCodec: 'aac', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 },
+      { webCodec: 'opus', muxCodec: 'opus', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 },
+    ];
+
+    for (const c of candidates) {
+      try {
+        const res = await AudioEncoder.isConfigSupported({
+          codec: c.webCodec,
+          sampleRate: c.sampleRate,
+          numberOfChannels: c.numberOfChannels,
+          bitrate: c.bitrate,
+        });
+        if (res.supported) return { ...c, encoderConfig: res.config };
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  // ENGINE UTAMA: WebCodecs + mp4-muxer (Menghasilkan MP4 FastStart 100% Valid untuk Galeri HP & Laptop)
+  async function renderClipWithMp4Muxer(clip, index, total, options, decodedAudioBuffer, updateProgress) {
+    const video = el.sourceVideo;
+    const is1080 = options.quality === '1080p';
+    const outW = is1080 ? 1080 : 720;
+    const outH = is1080 ? 1920 : 1280;
+    const bitrate = is1080 ? 5500000 : 3000000;
+
+    const videoCfg = await findSupportedH264Config(outW, outH, bitrate);
+    if (!videoCfg || typeof window.Mp4Muxer === 'undefined') {
+      return null; // Akan jatuh ke fallback MediaRecorder
+    }
+
+    const audioSupport = await findSupportedAudioConfig();
+
+    const canvas = el.renderCanvas;
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    const blurCanvas = document.createElement('canvas');
+    blurCanvas.width = 24;
+    blurCanvas.height = 42;
+    const blurCtx = blurCanvas.getContext('2d', { alpha: false });
+
+    video.muted = false;
+    video.volume = 1.0;
+    ensureAudioNodes(video);
+
+    // Jika audio belum didekode penuh, rekam PCM 12 detik ini secara ringan
+    const needLivePcm = !decodedAudioBuffer;
+    state.pcmCapture = needLivePcm
+      ? { active: false, left: [], right: [], totalSamples: 0 }
+      : null;
+
+    await seekVideo(video, clip.startTime);
+
+    const clipDur = Math.max(1, clip.endTime - clip.startTime);
+    const audioBuffer48kPromise = decodedAudioBuffer
+      ? prepare48kStereoAudio(decodedAudioBuffer, clip.startTime, clip.endTime, null)
+      : null;
+
+    // Siapkan Muxer FastStart (Header moov di awal file agar Galeri Android/Windows langsung bisa membuka)
+    const muxer = new window.Mp4Muxer.Muxer({
+      target: new window.Mp4Muxer.ArrayBufferTarget(),
+      video: {
+        codec: 'avc',
+        width: outW,
+        height: outH,
+      },
+      audio: audioSupport
+        ? {
+            codec: audioSupport.muxCodec,
+            numberOfChannels: 2,
+            sampleRate: 48000,
+          }
+        : undefined,
+      fastStart: 'in-memory',
+      firstTimestampBehavior: 'offset',
+    });
+
+    let encoderError = null;
+    const videoEncoder = new VideoEncoder({
+      output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+      error: (e) => {
+        encoderError = e;
+      },
+    });
+    videoEncoder.configure(videoCfg);
+
+    let frameCount = 0;
+    let lastTimestampUs = -1;
+    let lastDrawTimeMs = 0;
+
+    if (state.pcmCapture) state.pcmCapture.active = true;
+    await video.play();
+
+    try {
+      await new Promise((resolve, reject) => {
+        const tick = (nowMs) => {
+          if (state.cancelRequested) {
+            video.pause();
+            reject(new Error('CANCELLED'));
+            return;
+          }
+          if (encoderError) {
+            video.pause();
+            reject(encoderError);
+            return;
+          }
+
+          const elapsed = Math.max(0, video.currentTime - clip.startTime);
+
+          // Batasi ~30 fps dan jaga antrean encoder tetap rendah untuk hemat RAM HP
+          if (nowMs - lastDrawTimeMs >= 32 && videoEncoder.encodeQueueSize < 8) {
+            lastDrawTimeMs = nowMs;
+            renderClipFrame(ctx, blurCtx, blurCanvas, video, outW, outH, elapsed, clip, options);
+
+            let tsUs = Math.round(elapsed * 1_000_000);
+            if (tsUs <= lastTimestampUs) tsUs = lastTimestampUs + 33333;
+            lastTimestampUs = tsUs;
+
+            const vf = new VideoFrame(canvas, { timestamp: tsUs, duration: 33333 });
+            try {
+              videoEncoder.encode(vf, { keyFrame: frameCount % 60 === 0 });
+            } finally {
+              vf.close();
+            }
+            frameCount++;
+          }
+
+          const clipPct = Math.min(1, elapsed / clipDur);
+          const overall = Math.round(35 + ((index + clipPct * 0.9) / total) * 65);
+          updateProgress(overall, `Merender MP4 Klip ${index + 1} dari ${total} (${Math.round(clipPct * 100)}%)...`);
+
+          if (video.currentTime >= clip.endTime || video.ended) {
+            video.pause();
+            resolve();
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+
+        requestAnimationFrame(tick);
+      });
+    } finally {
+      if (state.pcmCapture) state.pcmCapture.active = false;
+      video.pause();
+    }
+
+    await videoEncoder.flush();
+    videoEncoder.close();
+
+    // Encode Audio (AAC / Opus)
+    if (audioSupport) {
+      updateProgress(Math.round(35 + ((index + 0.95) / total) * 65), `Menyinkronkan audio MP4 Klip ${index + 1}...`);
+      const audioBuf48k = audioBuffer48kPromise
+        ? await audioBuffer48kPromise
+        : await prepare48kStereoAudio(null, clip.startTime, clip.endTime, state.pcmCapture);
+
+      state.pcmCapture = null;
+
+      // Jika sumber video bisu, buat audio hening 48kHz agar track audio tetap valid di MP4
+      const finalAudioBuf = audioBuf48k || new AudioBuffer({
+        length: Math.max(48000, Math.round(clipDur * 48000)),
+        numberOfChannels: 2,
+        sampleRate: 48000,
+      });
+
+      const audioEncoder = new AudioEncoder({
+        output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+        error: (e) => {
+          encoderError = e;
+        },
+      });
+      audioEncoder.configure(audioSupport.encoderConfig);
+
+      const ch0 = finalAudioBuf.getChannelData(0);
+      const ch1 = finalAudioBuf.numberOfChannels > 1 ? finalAudioBuf.getChannelData(1) : ch0;
+      const chunkFrames = 1024;
+
+      for (let off = 0; off < finalAudioBuf.length; off += chunkFrames) {
+        const count = Math.min(chunkFrames, finalAudioBuf.length - off);
+        const planar = new Float32Array(count * 2);
+        planar.set(ch0.subarray(off, off + count), 0);
+        planar.set(ch1.subarray(off, off + count), count);
+
+        const ad = new AudioData({
+          format: 'f32-planar',
+          sampleRate: 48000,
+          numberOfChannels: 2,
+          numberOfFrames: count,
+          timestamp: Math.round((off / 48000) * 1_000_000),
+          data: planar,
+        });
+        try {
+          audioEncoder.encode(ad);
+        } finally {
+          ad.close();
+        }
+      }
+
+      await audioEncoder.flush();
+      audioEncoder.close();
+    }
+
+    state.pcmCapture = null;
+    muxer.finalize();
+
+    const mp4Buffer = muxer.target.buffer;
+    const blob = new Blob([mp4Buffer], { type: 'video/mp4' });
+    const url = URL.createObjectURL(blob);
+
+    return {
+      index: index + 1,
+      startTime: clip.startTime,
+      endTime: clip.endTime,
+      score: Math.round(clip.score * 100),
+      ext: 'mp4',
+      quality: options.quality,
+      size: blob.size,
+      url,
+      filename: `EXOTIC_DRIVE_Clip_${index + 1}_${options.quality}.mp4`,
+      social: clip.social,
+      subtitles: clip.subtitles,
+    };
+  }
+
+  // ENGINE FALLBACK: MediaRecorder tanpa timeslice (hanya jika browser tidak punya WebCodecs)
+  async function renderClipWithMediaRecorderFallback(clip, index, total, options, updateProgress) {
+    const video = el.sourceVideo;
+    const is1080 = options.quality === '1080p';
+    const outW = is1080 ? 1080 : 720;
+    const outH = is1080 ? 1920 : 1280;
+
+    const canvas = el.renderCanvas;
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d', { alpha: false });
+
+    const blurCanvas = document.createElement('canvas');
+    blurCanvas.width = 24;
+    blurCanvas.height = 42;
+    const blurCtx = blurCanvas.getContext('2d', { alpha: false });
+
+    video.muted = false;
+    video.volume = 1.0;
+
+    const audioStream = ensureAudioNodes(video);
+    const canvasStream = canvas.captureStream(30);
+    const combinedStream = new MediaStream([
+      ...canvasStream.getVideoTracks(),
+      ...audioStream.getAudioTracks(),
+    ]);
+
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+    const candidates = isSafari
+      ? ['video/mp4', 'video/webm']
+      : ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
+
+    let mimeType = '';
+    for (const m of candidates) {
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) {
+        mimeType = m;
+        break;
+      }
+    }
+
+    const bitrate = is1080 ? 5500000 : 3000000;
+    const recorderOpts = { videoBitsPerSecond: bitrate };
+    if (mimeType) recorderOpts.mimeType = mimeType;
+
+    const recorder = new MediaRecorder(combinedStream, recorderOpts);
+    const chunks = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+
+    const stoppedPromise = new Promise((resolve) => {
+      recorder.onstop = () => resolve();
+    });
+
+    await seekVideo(video, clip.startTime);
+    const clipDur = Math.max(1, clip.endTime - clip.startTime);
+
+    // Panggil start() TANPA timeslice agar header container lengkap & tidak korup
+    recorder.start();
+    await video.play();
+
+    await new Promise((resolve, reject) => {
+      let rafId = null;
+      const tick = () => {
+        if (state.cancelRequested) {
+          cancelAnimationFrame(rafId);
+          video.pause();
+          reject(new Error('CANCELLED'));
+          return;
+        }
+        const elapsed = Math.max(0, video.currentTime - clip.startTime);
+        renderClipFrame(ctx, blurCtx, blurCanvas, video, outW, outH, elapsed, clip, options);
+
+        const clipPct = Math.min(1, elapsed / clipDur);
+        const overall = Math.round(35 + ((index + clipPct) / total) * 65);
+        updateProgress(overall, `Merender Klip ${index + 1} dari ${total} (${Math.round(clipPct * 100)}%)...`);
+
+        if (video.currentTime >= clip.endTime || video.ended) {
+          cancelAnimationFrame(rafId);
+          video.pause();
+          resolve();
+          return;
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+      rafId = requestAnimationFrame(tick);
+    });
+
+    if (recorder.state !== 'inactive') recorder.stop();
+    await stoppedPromise;
+    canvasStream.getTracks().forEach((t) => t.stop());
+
+    const finalMime = recorder.mimeType || mimeType || 'video/webm';
+    const ext = finalMime.includes('mp4') ? 'mp4' : 'webm';
+    const blob = new Blob(chunks, { type: finalMime });
+    const url = URL.createObjectURL(blob);
+
+    return {
+      index: index + 1,
+      startTime: clip.startTime,
+      endTime: clip.endTime,
+      score: Math.round(clip.score * 100),
+      ext,
+      quality: options.quality,
+      size: blob.size,
+      url,
+      filename: `EXOTIC_DRIVE_Clip_${index + 1}_${options.quality}.${ext}`,
+      social: clip.social,
+      subtitles: clip.subtitles,
+    };
+  }
+
+  function appendClipCard(clipResult) {
+    const card = document.createElement('div');
+    card.className = 'clip-card';
+
+    card.innerHTML = `
+      <div class="clip-head">
+        <span class="clip-title">Klip #${clipResult.index} (${formatTime(clipResult.startTime)}–${formatTime(clipResult.endTime)})</span>
+        <span class="clip-badge">Skor ${clipResult.score}/100 • ${clipResult.quality} ${clipResult.ext.toUpperCase()}</span>
+      </div>
+      <div class="clip-video-wrap">
+        <video src="${clipResult.url}" controls playsinline preload="metadata"></video>
+      </div>
+      <div class="clip-copy-box">
+        <label>Hook, Caption & Hashtag (Audiens US & Eropa)</label>
+        <textarea class="caption-textarea">${clipResult.social.fullCopy}</textarea>
+        <small class="muted">Ukuran file: ${formatBytes(clipResult.size)} • Format vertikal 9:16 siap upload</small>
+      </div>
+      <div class="clip-actions">
+        <button type="button" class="btn-copy">📋 Salin Teks</button>
+        <a href="${clipResult.url}" download="${clipResult.filename}" class="btn-download">⬇ Download</a>
+      </div>
+    `;
+
+    const copyBtn = card.querySelector('.btn-copy');
+    const textarea = card.querySelector('.caption-textarea');
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(textarea.value);
+        copyBtn.textContent = '✅ Tersalin!';
+        setTimeout(() => (copyBtn.textContent = '📋 Salin Teks'), 1800);
+      } catch (_) {
+        textarea.select();
+        document.execCommand('copy');
+        copyBtn.textContent = '✅ Tersalin!';
+        setTimeout(() => (copyBtn.textContent = '📋 Salin Teks'), 1800);
+      }
+    });
+
+    el.clipsContainer.appendChild(card);
+  }
+
+  el.processBtn.addEventListener('click', async () => {
+    if (!state.file || state.isProcessing) return;
+
+    state.isProcessing = true;
+    state.cancelRequested = false;
+    clearGeneratedClips();
+
+    el.processBtn.disabled = true;
+    el.cancelBtn.classList.remove('hidden');
+    el.progressSection.classList.remove('hidden');
+    el.progressSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    const updateProgress = (pct, detailText, etaText = '') => {
+      const clamped = Math.min(100, Math.max(0, pct));
+      el.progressBarFill.style.width = `${clamped}%`;
+      el.progressPercent.textContent = `${clamped}%`;
+      if (detailText) el.progressDetail.textContent = detailText;
+      if (etaText) el.progressEta.textContent = etaText;
+    };
+
+    try {
+      const options = {
+        category: el.carCategory.value,
+        carModel: el.carModelInput.value,
+        quality: el.qualitySelect.value,
+        clipCount: parseInt(el.clipCountSelect.value, 10),
+        clipDuration: parseInt(el.clipDurationSelect.value, 10),
+        framing: el.framingSelect.value,
+        subtitleMode: el.subtitleModeSelect.value,
+        watermark: el.watermarkToggle.checked,
+        hookOverlay: el.hookOverlayToggle.checked,
+        subtitle: el.subtitleToggle.checked,
+      };
+
+      el.progressTitle.textContent = 'Tahap 1: Analisis Video & Deteksi Momen Terbaik';
+      updateProgress(2, 'Menyiapkan pemindaian video hemat RAM...', 'Estimasi: beberapa detik');
+
+      const analysis = await analyzeVideoHighlights(
+        state.file,
+        el.sourceVideo,
+        state.duration,
+        (pct, txt) => updateProgress(pct, txt)
+      );
+
+      const segments = selectBestSegments(
+        analysis.combined,
+        state.duration,
+        options.clipCount,
+        options.clipDuration
+      );
+
+      drawTimeline(analysis.combined, state.duration, segments);
+
+      el.progressTitle.textContent = 'Tahap 2: Membuat Subtitle Inggris, Hook & Caption';
+      for (let i = 0; i < segments.length; i++) {
+        if (state.cancelRequested) throw new Error('CANCELLED');
+        const seg = segments[i];
+        let whisperData = null;
+
+        if (options.subtitle && options.subtitleMode === 'whisper') {
+          if (analysis.decodedAudioBuffer) {
+            updateProgress(28 + i * 2, `Mentranskripsi suara Klip ${i + 1} dengan AI Whisper...`);
+            const mono16k = await extractSegment16kMono(analysis.decodedAudioBuffer, seg.startTime, seg.endTime);
+            whisperData = await runWhisperSegment(mono16k, i, (msg) => updateProgress(30 + i * 2, msg));
+          } else {
+            updateProgress(30, 'File video besar — memakai Smart Automotive Subtitle agar RAM tetap aman.');
+          }
+        }
+
+        seg.subtitles = buildClipSubtitles(options.category, i, seg.endTime - seg.startTime, whisperData);
+        seg.social = buildSocialCopy(options.category, options.carModel, i);
+      }
+
+      el.progressTitle.textContent = 'Tahap 3: Memotong & Merender MP4 Vertikal 9:16';
+      el.resultsSection.classList.remove('hidden');
+
+      for (let i = 0; i < segments.length; i++) {
+        if (state.cancelRequested) throw new Error('CANCELLED');
+        const estLeftSec = Math.round((segments.length - i) * options.clipDuration);
+        updateProgress(
+          Math.round(35 + (i / segments.length) * 65),
+          `Memproses Klip ${i + 1} dari ${segments.length}...`,
+          `Sisa waktu ±${estLeftSec} dtk`
+        );
+
+        let result = null;
+        try {
+          result = await renderClipWithMp4Muxer(
+            segments[i],
+            i,
+            segments.length,
+            options,
+            analysis.decodedAudioBuffer,
+            (pct, txt) => updateProgress(pct, txt)
+          );
+        } catch (muxErr) {
+          if (muxErr?.message === 'CANCELLED') throw muxErr;
+          console.warn('Mp4Muxer fallback ke MediaRecorder:', muxErr);
+        }
+
+        if (!result) {
+          result = await renderClipWithMediaRecorderFallback(
+            segments[i],
+            i,
+            segments.length,
+            options,
+            (pct, txt) => updateProgress(pct, txt)
+          );
+        }
+
+        state.generatedClips.push(result);
+        el.clipResultCount.textContent = state.generatedClips.length;
+        appendClipCard(result);
+      }
+
+      analysis.decodedAudioBuffer = null;
+      el.progressTitle.textContent = 'Selesai! Semua Klip MP4 Siap Dibuka & Diposting';
+      updateProgress(100, `${state.generatedClips.length} klip MP4 9:16 berhasil dibuat.`, 'Selesai 100%');
+    } catch (err) {
+      if (err?.message === 'CANCELLED') {
+        el.progressTitle.textContent = 'Proses Dibatalkan';
+        updateProgress(0, 'Pemrosesan dihentikan oleh pengguna.', '-');
+      } else {
+        console.error(err);
+        alert(`Terjadi kendala saat memproses: ${err?.message || 'Unknown error'}`);
+      }
+    } finally {
+      state.isProcessing = false;
+      el.processBtn.disabled = !state.file;
+      el.cancelBtn.classList.add('hidden');
+    }
+  });
+
+  el.cancelBtn.addEventListener('click', () => {
+    state.cancelRequested = true;
+    el.cancelBtn.disabled = true;
+    el.progressDetail.textContent = 'Menghentikan proses dengan aman...';
+    setTimeout(() => (el.cancelBtn.disabled = false), 1000);
+  });
+
+  el.downloadAllBtn.addEventListener('click', () => {
+    if (state.generatedClips.length === 0) return;
+    state.generatedClips.forEach((clip, idx) => {
+      setTimeout(() => {
+        const a = document.createElement('a');
+        a.href = clip.url;
+        a.download = clip.filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }, idx * 650);
+    });
+  });
+})();

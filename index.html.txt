@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0d12" />
+  <title>EXOTIC DRIVE AI CLIPPER — Auto Clipper Otomotif 9:16</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">ED</div>
+      <div>
+        <h1>EXOTIC DRIVE <span>AI CLIPPER</span></h1>
+        <p>Auto Clipper 9:16 • Supercar • Hypercar • Trophy Truck</p>
+      </div>
+    </div>
+    <div class="device-pill" id="deviceStatusBadge">Mode Optimal</div>
+  </header>
+
+  <main class="container">
+    <!-- LANGKAH 1: UPLOAD & KATEGORI -->
+    <section class="card" id="uploadSection">
+      <div class="card-header">
+        <span class="step-num">1</span>
+        <div>
+          <h2>Upload Video & Pilih Kategori Mobil</h2>
+          <p class="muted">Mendukung MP4, MOV, WebM langsung dari galeri HP atau laptop.</p>
+        </div>
+      </div>
+
+      <label class="dropzone" id="dropzone" for="videoInput">
+        <input type="file" id="videoInput" accept="video/*" hidden />
+        <div class="dropzone-icon">🎬</div>
+        <strong id="dropzoneTitle">Ketuk di sini untuk pilih video</strong>
+        <span id="dropzoneSub" class="muted">atau seret & lepas file video ke kotak ini</span>
+      </label>
+
+      <div class="video-meta hidden" id="videoMetaBox">
+        <div class="meta-grid">
+          <div><small>Nama File</small><strong id="metaName">-</strong></div>
+          <div><small>Durasi</small><strong id="metaDuration">-</strong></div>
+          <div><small>Resolusi</small><strong id="metaResolution">-</strong></div>
+          <div><small>Ukuran</small><strong id="metaSize">-</strong></div>
+        </div>
+        <button type="button" class="btn-ghost btn-sm" id="resetVideoBtn">Ganti Video / Bersihkan RAM</button>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="carCategory">Target Konten Otomotif</label>
+          <select id="carCategory">
+            <option value="supercar">Supercar (Ferrari, Lamborghini, McLaren, GT3 RS)</option>
+            <option value="hypercar">Hypercar (Bugatti, Koenigsegg, Pagani, Rimac)</option>
+            <option value="luxury">Luxury Cars (Rolls-Royce, Bentley, Maybach, Aston Martin)</option>
+            <option value="sports">Sports Cars (BMW M, AMG, GT-R, Supra, Corvette)</option>
+            <option value="trophy_truck">Off-Road Trophy Truck (Baja 1000, Desert Jump, Prerunner)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="carModelInput">Nama Mobil / Judul Singkat (Opsional)</label>
+          <input type="text" id="carModelInput" placeholder="Contoh: Porsche 911 GT3 RS / Baja Trophy Truck" maxlength="50" />
+        </div>
+      </div>
+    </section>
+
+    <!-- LANGKAH 2: PENGATURAN CEPAT -->
+    <section class="card">
+      <div class="card-header">
+        <span class="step-num">2</span>
+        <div>
+          <h2>Pengaturan Klip & Kualitas</h2>
+          <p class="muted">Pengaturan bawaan sudah dioptimalkan untuk Android & audiens Amerika/Eropa.</p>
+        </div>
+      </div>
+
+      <div class="form-grid three-col">
+        <div class="field">
+          <label for="qualitySelect">Kualitas Output (9:16)</label>
+          <select id="qualitySelect">
+            <option value="720p">720p HD (720×1280) — Hemat RAM & Cepat</option>
+            <option value="1080p">1080p Full HD (1080×1920) — Tajam Maksimal</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="clipCountSelect">Jumlah Klip Otomatis</label>
+          <select id="clipCountSelect">
+            <option value="2">2 Klip Terbaik</option>
+            <option value="3" selected>3 Klip Terbaik (Disarankan)</option>
+            <option value="4">4 Klip Terbaik</option>
+            <option value="5">5 Klip Terbaik</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="clipDurationSelect">Durasi per Klip</label>
+          <select id="clipDurationSelect">
+            <option value="10">10 Detik (Super Cepat)</option>
+            <option value="12" selected>12 Detik (Ideal Reels/TikTok)</option>
+            <option value="15">15 Detik</option>
+            <option value="20">20 Detik</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="framingSelect">Mode Bingkai Vertikal 9:16</label>
+          <select id="framingSelect">
+            <option value="blur" selected>Smart Blur Fill (Mobil Utuh + Latar Blur Sinematik)</option>
+            <option value="crop">Full 9:16 Crop (Zoom Penuh di Tengah)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="subtitleModeSelect">Mode Subtitle Bahasa Inggris</label>
+          <select id="subtitleModeSelect">
+            <option value="smart" selected>Smart Automotive Subtitle (Instan, Hemat RAM)</option>
+            <option value="whisper">AI Speech-to-Text Whisper EN (Untuk Video Ada Bicara)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="toggles-row">
+        <label class="toggle-chip">
+          <input type="checkbox" id="watermarkToggle" checked />
+          <span>Watermark <strong>EXOTIC DRIVE</strong></span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="hookOverlayToggle" checked />
+          <span>Teks Hook 3 Detik Awal</span>
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="subtitleToggle" checked />
+          <span>Subtitle Bahasa Inggris</span>
+        </label>
+      </div>
+
+      <div class="ram-tip" id="ramTipBox">
+        💡 <strong>Tips RAM:</strong> Untuk HP Android RAM 3–4 GB, gunakan <strong>720p</strong> dan <strong>3 Klip</strong> agar proses stabil dan cepat.
+      </div>
+
+      <div class="cta-wrap">
+        <button type="button" id="processBtn" class="btn-primary" disabled>
+          ⚡ PROSES OTOMATIS
+        </button>
+        <button type="button" id="cancelBtn" class="btn-danger hidden">
+          ⏹ Batalkan Proses
+        </button>
+      </div>
+    </section>
+
+    <!-- PROGRESS & LIVE PREVIEW -->
+    <section class="card hidden" id="progressSection">
+      <div class="card-header">
+        <span class="step-num pulse">AI</span>
+        <div>
+          <h2 id="progressTitle">Menganalisis Video...</h2>
+          <p class="muted" id="progressDetail">Mendeteksi suara knalpot, akselerasi, dan momen paling menarik.</p>
+        </div>
+      </div>
+
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progressBarFill"></div>
+      </div>
+      <div class="progress-meta">
+        <span id="progressPercent">0%</span>
+        <span id="progressEta">Menyiapkan mesin...</span>
+      </div>
+
+      <div class="analysis-grid">
+        <div class="timeline-box">
+          <h3>Grafik Deteksi Momen Menarik</h3>
+          <canvas id="timelineCanvas" width="600" height="110"></canvas>
+          <p class="muted small-note">Garis oranye menandai bagian paling seru yang dipilih otomatis menjadi klip.</p>
+        </div>
+        <div class="live-preview-box">
+          <h3>Live Render 9:16</h3>
+          <canvas id="renderCanvas" class="preview-canvas"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- HASIL KLIP -->
+    <section class="card hidden" id="resultsSection">
+      <div class="results-top">
+        <div class="card-header no-margin">
+          <span class="step-num success">✓</span>
+          <div>
+            <h2>Klip Siap Diposting (<span id="clipResultCount">0</span> Klip)</h2>
+            <p class="muted">Sudah berformat vertikal 9:16, lengkap dengan subtitle Inggris, hook, caption & hashtag US/EU.</p>
+          </div>
+        </div>
+        <button type="button" id="downloadAllBtn" class="btn-secondary">⬇ Download Semua Klip</button>
+      </div>
+
+      <div class="clips-grid" id="clipsContainer"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p><strong>EXOTIC DRIVE AI CLIPPER</strong> • 100% Proses Lokal di Browser Anda (Gratis & Privasi Terjaga) • Tanpa API Berbayar</p>
+  </footer>
+
+  <!-- Hidden processing video element -->
+  <video id="sourceVideo" playsinline crossorigin="anonymous" class="hidden-media"></video>
+<!-- Hidden processing video element -->
+  <video id="sourceVideo" playsinline crossorigin="anonymous" class="hidden-media"></video>
+
+  <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

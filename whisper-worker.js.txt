@@ -1,0 +1,46 @@
+// Web Worker khusus untuk AI Speech-to-Text Bahasa Inggris (Transformers.js)
+// Berjalan terpisah agar UI Android & laptop tidak macet.
+
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/dist/transformers.min.js';
+
+env.allowLocalModels = false;
+env.useBrowserCache = true;
+
+let transcriber = null;
+
+self.onmessage = async (event) => {
+  const { type, id, audioFloat32 } = event.data;
+
+  if (type === 'transcribe') {
+    try {
+      if (!transcriber) {
+        self.postMessage({ type: 'status', message: 'Mengunduh model AI Whisper EN (~40 MB, sekali saja)...' });
+        transcriber = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-tiny.en', {
+          dtype: 'q8',
+          device: 'wasm',
+        });
+      }
+
+      self.postMessage({ type: 'status', message: 'Mentranskripsi suara menjadi subtitle Inggris...' });
+
+      const result = await transcriber(audioFloat32, {
+        return_timestamps: true,
+        chunk_length_s: 15,
+        stride_length_s: 2,
+      });
+
+      self.postMessage({
+        type: 'result',
+        id,
+        chunks: result.chunks || [],
+        text: (result.text || '').trim(),
+      });
+    } catch (err) {
+      self.postMessage({
+        type: 'error',
+        id,
+        error: err?.message || 'Gagal memuat Whisper AI',
+      });
+    }
+  }
+};
